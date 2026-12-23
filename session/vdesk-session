@@ -1,0 +1,21 @@
+#!/bin/sh
+# جلسة vdesk: openbox + سطح المكتب والخدمات المساعدة
+export XDG_CURRENT_DESKTOP=vdesk
+export QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-gtk3}"
+
+# لازم D-Bus للإشعارات
+if [ -z "$DBUS_SESSION_BUS_ADDRESS" ] && command -v dbus-run-session >/dev/null; then
+    exec dbus-run-session -- "$0"
+fi
+
+conf="${XDG_CONFIG_HOME:-$HOME/.config}/vdesk"
+vdesk theme
+command -v xsettingsd >/dev/null && xsettingsd -c "$conf/xsettingsd.conf" &
+command -v picom >/dev/null && picom -b
+command -v xss-lock >/dev/null && xss-lock -- vdesk lock &
+# نافذة طلب صلاحيات الأدمن، أول واحدة موجودة
+for agent in /usr/bin/lxpolkit /usr/libexec/polkit-gnome-authentication-agent-1 \
+    /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1; do
+    [ -x "$agent" ] && { "$agent" & break; }
+done
+exec openbox --config-file "$conf/openbox.xml" --startup vdesk
