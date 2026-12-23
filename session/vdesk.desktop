@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=vdesk
+Comment=Lightweight and fully customizable desktop
+Exec=vdesk-session
+Type=Application
+DesktopNames=vdesk
