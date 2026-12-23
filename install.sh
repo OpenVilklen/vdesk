@@ -13,4 +13,12 @@ install -Dm755 session/vdesk-session /usr/local/bin/vdesk-session
 install -Dm644 session/vdesk.desktop /usr/share/xsessions/vdesk.desktop
 [ -x bin/vterm ] || (cd apps && cargo build --release)
 sh apps/install.sh
+# Vilklen branding. fastfetch is not in every release, so it is optional.
+command -v apt-get >/dev/null && { apt-get install -y fastfetch || echo "fastfetch is not available, skipping"; }
+install -Dm644 branding/vilklen-logo.svg /usr/share/icons/hicolor/scalable/apps/vilklen.svg
+install -Dm644 branding/vilklen.txt /usr/share/vilklen/vilklen.txt
+[ -e /etc/xdg/fastfetch/config.jsonc ] || install -Dm644 branding/fastfetch.jsonc /etc/xdg/fastfetch/config.jsonc
+if command -v fastfetch >/dev/null && ! command -v neofetch >/dev/null; then
+    ln -s "$(command -v fastfetch)" /usr/local/bin/neofetch
+fi
 echo "Done. Log out and choose the vdesk session."
