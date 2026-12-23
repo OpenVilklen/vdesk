@@ -61,7 +61,8 @@ for d in dev dev/pts proc sys run; do mount --bind "/$d" "$target/$d"; done
 chroot "$target" useradd -m -s /bin/bash -G sudo "$user"
 printf '%s:%s\n' "$user" "$password" | chroot "$target" chpasswd
 chroot "$target" env DEBIAN_FRONTEND=noninteractive apt-get purge -y 'live-boot*' 'live-config*'
-rm -f "$target/usr/local/bin/vinstall" "$target/usr/local/share/applications/vinstall.desktop"
+rm -f "$target/usr/local/bin/vinstall" "$target/usr/local/share/applications/vinstall.desktop" \
+    "$target/usr/local/libexec/vinstall-backend"
 # The kernel lives on the live medium in some images, so copy it if missing.
 ls "$target"/boot/vmlinuz-* >/dev/null 2>&1 || cp "/lib/modules/$(uname -r)/vmlinuz" "$target/boot/vmlinuz-$(uname -r)"
 chroot "$target" update-initramfs -c -k "$(uname -r)"
