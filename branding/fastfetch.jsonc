@@ -1,0 +1,7 @@
+{
+  "logo": { "type": "file", "source": "/usr/share/vilklen/vilklen.txt",
+            "color": { "1": "38;2;53;168;84", "2": "38;2;143;227;165" }, "padding": { "right": 3 } },
+  "display": { "separator": "  ", "color": { "keys": "38;2;53;168;84", "title": "38;2;143;227;165" } },
+  "modules": ["title", "separator", "os", "host", "kernel", "uptime", "packages", "shell",
+              "de", "wm", "theme", "terminal", "cpu", "gpu", "memory", "disk", "break", "colors"]
+}
