@@ -114,3 +114,55 @@ pub fn button(bar: &gtk::Box, icon: &str, tip: &str) -> gtk::Button {
     bar.pack_start(&b, false, false, 0);
     b
 }
+
+/// Run a command, sending its output line by line to `line`, then call `done`.
+/// `input` is written to its standard input (used for passwords).
+pub fn stream<L: Fn(&str) + 'static, D: FnOnce(bool) + 'static>(
+    argv: &[&str], input: Option<&str>, line: L, done: D) {
+    use gtk::gio::{self, prelude::*};
+    let args: Vec<&std::ffi::OsStr> = argv.iter().map(std::ffi::OsStr::new).collect();
+    let flags = gio::SubprocessFlags::STDIN_PIPE
+        | gio::SubprocessFlags::STDOUT_PIPE
+        | gio::SubprocessFlags::STDERR_MERGE;
+    let child = match gio::Subprocess::newv(&args, flags) {
+        Ok(c) => c,
+        Err(e) => {
+            line(&e.to_string());
+            return done(false);
+        }
+    };
+    if let Some(pipe) = child.stdin_pipe() {
+        if let Some(text) = input {
+            let _ = pipe.write_all(text.as_bytes(), gio::Cancellable::NONE);
+        }
+        let _ = pipe.close(gio::Cancellable::NONE);
+    }
+    let Some(out) = child.stdout_pipe() else { return done(false) };
+    let reader = gio::DataInputStream::new(&out);
+    glib::spawn_future_local(async move {
+        while let Ok(bytes) = reader.read_line_future(glib::Priority::DEFAULT).await {
+            // An empty result with nothing left means end of output.
+            if bytes.is_empty() && reader.available() == 0 {
+                if reader.fill_future(1, glib::Priority::DEFAULT).await.map_or(true, |n| n == 0) {
+                    break;
+                }
+                continue;
+            }
+            line(&String::from_utf8_lossy(&bytes));
+        }
+        done(child.wait_future().await.is_ok() && child.is_successful());
+    });
+}
+
+/// A read-only log view and a function that appends a line to it.
+pub fn log_view() -> (gtk::ScrolledWindow, std::rc::Rc<dyn Fn(&str)>) {
+    let view = gtk::TextView::builder().editable(false).monospace(true).build();
+    let scroll = gtk::ScrolledWindow::builder().child(&view).min_content_height(140).build();
+    let append = std::rc::Rc::new(move |s: &str| {
+        if let Some(b) = view.buffer() {
+            b.insert(&mut b.end_iter(), &format!("{s}\n"));
+            view.scroll_to_iter(&mut b.end_iter(), 0.0, false, 0.0, 0.0);
+        }
+    });
+    (scroll, append)
+}
