@@ -178,31 +178,113 @@ fn write_user_file(path: &Path, text: &str) -> std::io::Result<()> {
     write(path, text)
 }
 
-fn openbox_config(dir: &Path) -> std::io::Result<()> {
-    let path = dir.join("openbox.xml");
-    if fs::read_to_string(&path).is_ok_and(|s| s.contains("vdesk-keys-2")) {
-        return Ok(());
+/// Replace the text inside the first <tag>…</tag> after `from`.
+fn set_tag(xml: &mut String, from: usize, tag: &str, value: &str) {
+    let (open, close) = (format!("<{tag}>"), format!("</{tag}>"));
+    if let Some(a) = xml[from..].find(&open).map(|a| from + a + open.len()) {
+        if let Some(b) = xml[a..].find(&close) {
+            xml.replace_range(a..a + b, value);
+        }
     }
-    let Ok(mut xml) = fs::read_to_string("/etc/xdg/openbox/rc.xml") else { return Ok(()) };
-    let bind = |key: &str, cmd: &str| format!("\n    <keybind key=\"{key}\"><action name=\"Execute\"><command>{cmd}</command></action></keybind>");
+}
+
+/// Remove our previous key block, including the one written by vdesk 0.2.
+fn strip_keys(xml: &mut String) {
+    if let (Some(a), Some(b)) = (xml.find("<!-- vdesk-begin -->"), xml.find("<!-- vdesk-end -->")) {
+        if a < b {
+            xml.replace_range(a..b + "<!-- vdesk-end -->".len(), "");
+        }
+    }
+    let marker = "<!-- vdesk-keys-2 -->";
+    let Some(a) = xml.find(marker) else { return };
+    let mut end = a + marker.len();
+    loop {
+        let rest = &xml[end..];
+        let trimmed = rest.trim_start();
+        let ours = trimmed.starts_with("<keybind") && trimmed.find("</keybind>").is_some_and(|e| {
+            let one = &trimmed[..e];
+            one.contains("vdesk ") || one.contains("x-terminal-emulator") || one.contains("pactl ")
+        });
+        if !ours {
+            break;
+        }
+        end += rest.len() - trimmed.len() + trimmed.find("</keybind>").unwrap_or(0) + "</keybind>".len();
+    }
+    xml.replace_range(a..end, "");
+}
+
+/// Remove every <keybind key="…"> block for `key`, including nested ones.
+fn remove_binding(xml: &mut String, key: &str) {
+    let start = format!("<keybind key=\"{key}\">");
+    while let Some(a) = xml.find(&start) {
+        let (mut at, mut depth) = (a + start.len(), 1);
+        while depth > 0 {
+            let Some(close) = xml[at..].find("</keybind>") else { return };
+            match xml[at..at + close].find("<keybind ") {
+                Some(open) => {
+                    depth += 1;
+                    at += open + "<keybind ".len();
+                }
+                None => {
+                    depth -= 1;
+                    at += close + "</keybind>".len();
+                }
+            }
+        }
+        xml.replace_range(a..at, "");
+    }
+}
+
+fn openbox_config(dir: &Path, c: &Config) -> std::io::Result<()> {
+    let path = dir.join("openbox.xml");
+    let existing = fs::read_to_string(&path).ok();
+    let Some(mut xml) = existing.clone().or_else(|| fs::read_to_string("/etc/xdg/openbox/rc.xml").ok()) else {
+        return Ok(());
+    };
+    // Key names go into XML, so only the characters openbox uses are accepted.
+    let valid = |k: &str| !k.is_empty() && k.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_');
+    let bind = |key: &str, cmd: &str| {
+        if valid(key) {
+            format!("\n    <keybind key=\"{key}\"><action name=\"Execute\"><command>{cmd}</command></action></keybind>")
+        } else {
+            String::new()
+        }
+    };
+    let k = &c.shortcuts;
     let keys = [
-        bind("Super_L", "vdesk menu"),
-        bind("C-A-l", "vdesk lock"),
-        bind("C-A-t", "x-terminal-emulator"),
+        bind(&k.menu, "vdesk menu"),
+        bind(&k.lock, "vdesk lock"),
+        bind(&k.terminal, "vterm"),
+        bind(&k.files, "vfiles"),
+        bind(&k.screenshot, "vshot --now"),
         bind("XF86AudioRaiseVolume", "pactl set-sink-volume @DEFAULT_SINK@ +5%"),
         bind("XF86AudioLowerVolume", "pactl set-sink-volume @DEFAULT_SINK@ -5%"),
         bind("XF86AudioMute", "pactl set-sink-mute @DEFAULT_SINK@ toggle"),
     ]
     .concat();
-    xml = xml.replacen("<keyboard>", &format!("<keyboard>\n    <!-- vdesk-keys-2 -->{keys}"), 1);
-    // اسم الثيم أول <name> جوه <theme>
-    if let Some(start) = xml.find("<theme>") {
-        if let (Some(a), Some(b)) = (xml[start..].find("<name>"), xml[start..].find("</name>")) {
-            xml.replace_range(start + a + 6..start + b, "vdesk");
-        }
+    strip_keys(&mut xml);
+    // openbox runs every binding of a key, so drop older ones for our shortcuts.
+    for key in [&k.menu, &k.lock, &k.terminal, &k.files, &k.screenshot].into_iter().filter(|k| valid(k)) {
+        remove_binding(&mut xml, key);
     }
-    if path.exists() {
-        fs::copy(&path, dir.join("openbox.xml.before-vdesk"))?;
+    xml = xml.replacen("<keyboard>", &format!("<keyboard><!-- vdesk-begin -->{keys}\n    <!-- vdesk-end -->"), 1);
+    if let Some(theme) = xml.find("<theme>") {
+        set_tag(&mut xml, theme, "name", "vdesk");
+        let layout: String = c.windows.buttons.chars().filter(|ch| "NDSLIMC".contains(*ch)).collect();
+        set_tag(&mut xml, theme, "titleLayout", &layout);
+    }
+    if let Some(focus) = xml.find("<focus>") {
+        set_tag(&mut xml, focus, "followMouse", if c.windows.focus_follows_mouse { "yes" } else { "no" });
+    }
+    if let Some(desktops) = xml.find("<desktops>") {
+        set_tag(&mut xml, desktops, "number", &c.windows.workspaces.to_string());
+    }
+    if existing.as_deref() == Some(xml.as_str()) {
+        return Ok(());
+    }
+    let backup = dir.join("openbox.xml.before-vdesk");
+    if existing.is_some() && !backup.exists() {
+        fs::copy(&path, backup)?;
     }
     write(&path, &xml)
 }
@@ -219,8 +301,12 @@ pub fn apply(c: &Config) -> std::io::Result<()> {
     let conf = glib::user_config_dir();
     let vdesk = conf.join("vdesk");
     fs::create_dir_all(&vdesk)?;
-    openbox_config(&vdesk)?;
+    openbox_config(&vdesk, c)?;
     if !c.theme.apply_to_apps {
+        if std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|v| v == "vdesk") {
+            run("openbox", &["--reconfigure"]);
+        run("wmctrl", &["-n", &c.windows.workspaces.to_string()]);
+        }
         return Ok(());
     }
     let p = palette(c);
@@ -262,6 +348,7 @@ pub fn apply(c: &Config) -> std::io::Result<()> {
     if std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|v| v == "vdesk") {
         run("pkill", &["-HUP", "-x", "xsettingsd"]);
         run("openbox", &["--reconfigure"]);
+        run("wmctrl", &["-n", &c.windows.workspaces.to_string()]);
     }
     Ok(())
 }

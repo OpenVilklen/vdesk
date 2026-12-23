@@ -1,4 +1,4 @@
-# vdesk 0.2
+# vdesk 0.3
 Lightweight desktop: Rust + GTK3 on X11, openbox as the window manager.
 
 ## Install (Ubuntu 24.04+, x86_64; prebuilt binary included)
@@ -22,3 +22,11 @@ The theme writes your GTK settings files. Existing ones are copied once to
 
 ## Not included
 Wayland, a window manager of our own, StatusNotifier-only tray icons.
+
+## New in 0.3
+- Own apps (source in apps/): vterm, vfiles, vedit, vmon, vview, vshot, vlock
+- Settings home page with sections and search; Windows, Shortcuts and Profiles pages
+- Lock stays on i3lock. To try vlock, set the lock command to `vlock` in Session.
+  If vlock crashes or is killed the screen is unlocked.
+- Profiles never change the session commands.
+- Upgrading: your old favorites are kept; add vfiles/vedit/vterm from the Menu page.

@@ -157,7 +157,7 @@ fn network_settings() {
     if glib::find_program_in_path("nm-connection-editor").is_some() {
         spawn("nm-connection-editor", &[]);
     } else {
-        spawn("x-terminal-emulator", &["-e", "nmtui"]);
+        spawn("vterm", &["-e", "nmtui"]);
     }
 }
 
@@ -188,7 +188,7 @@ pub fn network(bar: &gtk::Box, size: i32) -> Updater {
                 std::thread::spawn(move || {
                     // لو محتاج باسورد الاتصال المباشر هيفشل، فنفتح nmtui
                     if output("nmcli", &["device", "wifi", "connect", &ssid]).is_none() {
-                        spawn("x-terminal-emulator", &["-e", "nmtui-connect"]);
+                        spawn("vterm", &["-e", "nmtui-connect"]);
                     }
                 });
             });
