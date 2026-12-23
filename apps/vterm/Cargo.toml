@@ -1,0 +1,9 @@
+[package]
+name = "vterm"
+version = "0.1.0"
+edition = "2021"
+build = "build.rs"
+
+[dependencies]
+gtk = "0.18"
+vkit = { path = "../vkit" }

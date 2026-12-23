@@ -111,7 +111,7 @@ impl Default for Menu {
             icon_size: 28,
             show_categories: true,
             show_descriptions: true,
-            favorites: list(&["thunar.desktop", "org.xfce.mousepad.desktop", "debian-xterm.desktop"]),
+            favorites: list(&["vfiles.desktop", "vedit.desktop", "vterm.desktop"]),
         }
     }
 }
@@ -155,6 +155,44 @@ impl Default for Session {
 
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(default)]
+pub struct Windows {
+    /// openbox title layout: N icon, L title, I minimize, M maximize, C close
+    pub buttons: String,
+    pub focus_follows_mouse: bool,
+    pub workspaces: u32,
+}
+
+impl Default for Windows {
+    fn default() -> Self {
+        Windows { buttons: "NLIMC".into(), focus_follows_mouse: false, workspaces: 4 }
+    }
+}
+
+/// openbox key names: C = Ctrl, A = Alt, S = Shift, W = Super
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(default)]
+pub struct Shortcuts {
+    pub menu: String,
+    pub terminal: String,
+    pub files: String,
+    pub screenshot: String,
+    pub lock: String,
+}
+
+impl Default for Shortcuts {
+    fn default() -> Self {
+        Shortcuts {
+            menu: "Super_L".into(),
+            terminal: "C-A-t".into(),
+            files: "C-A-f".into(),
+            screenshot: "Print".into(),
+            lock: "C-A-l".into(),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(default)]
 pub struct Config {
     pub clock_format: String,
     pub task_labels: bool,
@@ -162,6 +200,8 @@ pub struct Config {
     pub language: String,
     pub version: u32,
     pub session: Session,
+    pub windows: Windows,
+    pub shortcuts: Shortcuts,
     pub theme: Theme,
     pub menu: Menu,
     pub desktop: Desktop,
@@ -176,6 +216,8 @@ impl Default for Config {
             language: "auto".into(),
             version: 2,
             session: Session::default(),
+            windows: Windows::default(),
+            shortcuts: Shortcuts::default(),
             theme: Theme::default(),
             menu: Menu::default(),
             desktop: Desktop::default(),
@@ -227,6 +269,7 @@ impl Config {
             p.length = p.length.clamp(20, 100);
             p.margin = p.margin.clamp(0, 64);
         }
+        self.windows.workspaces = self.windows.workspaces.clamp(1, 12);
         self.theme.opacity = self.theme.opacity.clamp(0.1, 1.0);
         self.theme.radius = self.theme.radius.clamp(0, 32);
         self.menu.width = self.menu.width.clamp(300, 1200);

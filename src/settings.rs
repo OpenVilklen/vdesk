@@ -258,9 +258,14 @@ fn build(c: &Shared) {
     window.set_default_size(560, 560);
     window.set_icon_name(Some("preferences-system"));
     let cfg = c.borrow().clone();
-    let tabs = gtk::Notebook::new();
-    let tab = |w: &dyn AsRef<gtk::Widget>, name: &str| {
-        tabs.append_page(w.as_ref(), Some(&gtk::Label::new(Some(name))));
+    // (id, title, icon, section)
+    let stack = gtk::Stack::new();
+    let entries: RefCell<Vec<(&str, &str, &str, usize)>> = RefCell::default();
+    let tab = |w: &gtk::Widget, id: &'static str, name: &'static str, icon: &'static str, section: usize| {
+        let scroll = gtk::ScrolledWindow::new(gtk::Adjustment::NONE, gtk::Adjustment::NONE);
+        scroll.add(w);
+        stack.add_named(&scroll, id);
+        entries.borrow_mut().push((id, name, icon, section));
     };
 
     let presets = gtk::Box::new(gtk::Orientation::Vertical, 10);
@@ -275,8 +280,8 @@ fn build(c: &Shared) {
         });
         presets.add(&b);
     }
-    tab(&presets.upcast::<gtk::Widget>(), tr("Layouts", "قوالب"));
-    tab(&panels_page(c).upcast::<gtk::Widget>(), tr("Panels", "الأشرطة"));
+    tab(&presets.upcast::<gtk::Widget>(), "layouts", tr("Layouts", "قوالب"), "preferences-desktop", 1);
+    tab(&panels_page(c).upcast::<gtk::Widget>(), "panels", tr("Panels", "الأشرطة"), "preferences-system", 1);
 
     let t = &cfg.theme;
     let g = page();
@@ -322,7 +327,7 @@ fn build(c: &Shared) {
         styles.pack_start(&b, true, true, 0);
     }
     add(&g, 12, tr("Style", "النمط"), &styles);
-    tab(&g.upcast::<gtk::Widget>(), tr("Appearance", "المظهر"));
+    tab(&g.upcast::<gtk::Widget>(), "appearance", tr("Appearance", "المظهر"), "preferences-desktop-theme", 0);
 
     let m = &cfg.menu;
     let g = page();
@@ -334,25 +339,60 @@ fn build(c: &Shared) {
     add(&g, 5, tr("Categories", "الأقسام"), &toggle(c, m.show_categories, |c, v| c.menu.show_categories = v));
     add(&g, 6, tr("App descriptions", "وصف التطبيقات"), &toggle(c, m.show_descriptions, |c, v| c.menu.show_descriptions = v));
     add(&g, 7, tr("Favorites (comma separated)", "المفضلة (مفصولة بفاصلة)"), &text(c, &m.favorites.join(", "), |c, v| c.menu.favorites = v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()));
-    tab(&g.upcast::<gtk::Widget>(), tr("Menu", "القائمة"));
+    tab(&g.upcast::<gtk::Widget>(), "menu", tr("Menu", "القائمة"), "start-here", 1);
 
     let d = &cfg.desktop;
     let g = page();
     add(&g, 0, tr("Top color", "لون فوق"), &color(c, &d.color_top, |c, v| c.desktop.color_top = v));
     add(&g, 1, tr("Bottom color", "لون تحت"), &color(c, &d.color_bottom, |c, v| c.desktop.color_bottom = v));
     add(&g, 2, tr("Wallpaper image path", "مسار صورة الخلفية"), &text(c, &d.wallpaper, |c, v| c.desktop.wallpaper = v));
-    tab(&g.upcast::<gtk::Widget>(), tr("Background", "الخلفية"));
+    tab(&g.upcast::<gtk::Widget>(), "background", tr("Background", "الخلفية"), "preferences-desktop-wallpaper", 0);
 
     let se = &cfg.session;
     let g = page();
     add(&g, 0, tr("Lock after (minutes, 0 = never)", "القفل بعد (دقيقة، 0 = أبداً)"), &number(c, se.lock_after_minutes as f64, (0.0, 240.0, 1.0), |c, v| c.session.lock_after_minutes = v as u32));
-    add(&g, 1, tr("Lock command (empty = i3lock)", "أمر القفل (فاضي = i3lock)"), &text(c, &se.lock_command, |c, v| c.session.lock_command = v));
+    add(&g, 1, tr("Lock command (empty = i3lock, or vlock)", "أمر القفل (فاضي = i3lock، أو vlock)"), &text(c, &se.lock_command, |c, v| c.session.lock_command = v));
     add(&g, 2, tr("Log out command", "أمر الخروج"), &text(c, &se.logout_command, |c, v| c.session.logout_command = v));
     add(&g, 3, tr("Restart command", "أمر إعادة التشغيل"), &text(c, &se.reboot_command, |c, v| c.session.reboot_command = v));
     add(&g, 4, tr("Shut down command", "أمر الإيقاف"), &text(c, &se.poweroff_command, |c, v| c.session.poweroff_command = v));
-    tab(&g.upcast::<gtk::Widget>(), tr("Session", "الجلسة"));
+    tab(&g.upcast::<gtk::Widget>(), "session", tr("Session", "الجلسة"), "system-lock-screen", 2);
 
-    window.add(&tabs);
+    let w = &cfg.windows;
+    let g = page();
+    let buttons = gtk::ComboBoxText::new();
+    for (id, label) in [("NLIMC", tr("Buttons on the right", "الأزرار على اليمين")), ("CMINL", tr("Buttons on the left", "الأزرار على الشمال")), ("NLC", tr("Close only", "إغلاق بس"))] {
+        buttons.append(Some(id), label);
+    }
+    buttons.set_active_id(Some(&w.buttons));
+    let cc = c.clone();
+    buttons.connect_changed(move |b| {
+        if let Some(id) = b.active_id() {
+            cc.borrow_mut().windows.buttons = id.to_string();
+            save(&cc);
+        }
+    });
+    add(&g, 0, tr("Title bar", "شريط العنوان"), &buttons);
+    add(&g, 1, tr("Focus follows mouse", "التركيز يتبع الماوس"), &toggle(c, w.focus_follows_mouse, |c, v| c.windows.focus_follows_mouse = v));
+    add(&g, 2, tr("Number of workspaces", "عدد أسطح المكتب"), &number(c, w.workspaces as f64, (1.0, 12.0, 1.0), |c, v| c.windows.workspaces = v as u32));
+    tab(&g.upcast::<gtk::Widget>(), "windows", tr("Windows", "النوافذ"), "preferences-system-windows", 1);
+
+    let k = &cfg.shortcuts;
+    let g = page();
+    add(&g, 0, tr("Menu", "القائمة"), &text(c, &k.menu, |c, v| c.shortcuts.menu = v));
+    add(&g, 1, tr("Terminal", "الطرفية"), &text(c, &k.terminal, |c, v| c.shortcuts.terminal = v));
+    add(&g, 2, tr("Files", "الملفات"), &text(c, &k.files, |c, v| c.shortcuts.files = v));
+    add(&g, 3, tr("Screenshot", "لقطة الشاشة"), &text(c, &k.screenshot, |c, v| c.shortcuts.screenshot = v));
+    add(&g, 4, tr("Lock screen", "قفل الشاشة"), &text(c, &k.lock, |c, v| c.shortcuts.lock = v));
+    let help = gtk::Label::new(Some(tr("C = Ctrl, A = Alt, S = Shift, W = Super. Example: C-A-t", "C = Ctrl و A = Alt و S = Shift و W = Super. مثال: C-A-t")));
+    help.set_line_wrap(true);
+    g.attach(&help, 0, 5, 2, 1);
+    tab(&g.upcast::<gtk::Widget>(), "shortcuts", tr("Shortcuts", "الاختصارات"), "preferences-desktop-keyboard", 2);
+
+    tab(&profiles_page(c, &window).upcast::<gtk::Widget>(), "profiles", tr("Profiles", "البروفايلات"), "document-save", 0);
+
+    // Read before the pages are shown: showing them changes the visible page.
+    let last = LAST_PAGE.with(|p| p.borrow().clone());
+    show_home(&window, &stack, &entries.borrow());
     window.connect_destroy(|_| {
         // نقفل البرنامج لما آخر نافذة إعدادات تتقفل
         gtk::glib::idle_add_local_once(|| {
@@ -362,5 +402,163 @@ fn build(c: &Shared) {
         });
     });
     window.show_all();
-    tabs.set_current_page(Some(0));
+    stack.set_visible_child_name(&last);
+}
+
+thread_local! {
+    /// The open page, kept when the window is rebuilt.
+    static LAST_PAGE: RefCell<String> = RefCell::new("home".into());
+}
+
+/// Cinnamon-like start page: icons grouped by section, with search.
+fn show_home(window: &gtk::Window, stack: &gtk::Stack, entries: &[(&str, &str, &str, usize)]) {
+    let home = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    home.set_border_width(12);
+    let search = gtk::SearchEntry::new();
+    let back = gtk::Button::from_icon_name(Some("go-previous-symbolic"), gtk::IconSize::Button);
+    back.set_tooltip_text(Some(tr("All settings", "كل الإعدادات")));
+    back.set_no_show_all(true);
+    let top = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    top.set_border_width(6);
+    top.pack_start(&back, false, false, 0);
+    top.pack_start(&search, true, true, 0);
+
+    let sections = [tr("Appearance", "الشكل"), tr("Desktop", "سطح المكتب"), tr("System", "النظام")];
+    let mut tiles: Vec<(gtk::FlowBoxChild, String)> = Vec::new();
+    let mut groups: Vec<(gtk::Label, gtk::FlowBox)> = Vec::new();
+    for (n, section) in sections.iter().enumerate() {
+        let title = gtk::Label::new(None);
+        title.set_markup(&format!("<b>{section}</b>"));
+        title.set_xalign(0.0);
+        let flow = gtk::FlowBox::new();
+        flow.set_selection_mode(gtk::SelectionMode::None);
+        flow.set_min_children_per_line(3);
+        flow.set_max_children_per_line(5);
+        flow.set_homogeneous(true);
+        for &(id, name, icon, _) in entries.iter().filter(|e| e.3 == n) {
+            let content = gtk::Box::new(gtk::Orientation::Vertical, 4);
+            let image = gtk::Image::from_icon_name(Some(icon), gtk::IconSize::Dialog);
+            image.set_pixel_size(48);
+            content.add(&image);
+            content.add(&gtk::Label::new(Some(name)));
+            let button = gtk::Button::new();
+            button.set_relief(gtk::ReliefStyle::None);
+            button.add(&content);
+            let (s, id) = (stack.clone(), id.to_string());
+            button.connect_clicked(move |_| s.set_visible_child_name(&id));
+            let child = gtk::FlowBoxChild::new();
+            child.add(&button);
+            flow.add(&child);
+            tiles.push((child, name.to_lowercase()));
+        }
+        home.pack_start(&title, false, false, 0);
+        home.pack_start(&flow, false, false, 0);
+        groups.push((title, flow));
+    }
+    let scroll = gtk::ScrolledWindow::new(gtk::Adjustment::NONE, gtk::Adjustment::NONE);
+    scroll.add(&home);
+    stack.add_named(&scroll, "home");
+
+    let s = stack.clone();
+    search.connect_search_changed(move |e| {
+        let q = e.text().to_lowercase();
+        if !q.is_empty() {
+            s.set_visible_child_name("home");
+        }
+        for (child, name) in &tiles {
+            child.set_visible(name.contains(&q));
+        }
+        for (title, flow) in &groups {
+            let any = flow.children().iter().any(|c| c.get_visible());
+            title.set_visible(any);
+            flow.set_visible(any);
+        }
+    });
+    let s = stack.clone();
+    back.connect_clicked(move |_| s.set_visible_child_name("home"));
+    let b = back.clone();
+    stack.connect_visible_child_name_notify(move |s| {
+        let name = s.visible_child_name().map(|n| n.to_string()).unwrap_or_default();
+        b.set_visible(name != "home");
+        LAST_PAGE.with(|p| *p.borrow_mut() = name);
+    });
+
+    let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    root.pack_start(&top, false, false, 0);
+    root.pack_start(stack, true, true, 0);
+    window.add(&root);
+}
+
+fn profiles_dir() -> std::path::PathBuf {
+    gtk::glib::user_config_dir().join("vdesk/profiles")
+}
+
+/// Save the whole look under a name, and load it later.
+fn profiles_page(c: &Shared, window: &gtk::Window) -> gtk::Grid {
+    let g = page();
+    let name = gtk::Entry::new();
+    let save_button = gtk::Button::with_label(tr("Save current", "احفظ الحالي"));
+    let list = gtk::ComboBoxText::new();
+    let load = gtk::Button::with_label(tr("Load", "تحميل"));
+    let status = gtk::Label::new(None);
+    status.set_line_wrap(true);
+    let mut names: Vec<String> = std::fs::read_dir(profiles_dir())
+        .map(|d| d.flatten().filter_map(|e| {
+            let p = e.path();
+            (p.extension()? == "toml").then(|| p.file_stem().map(|s| s.to_string_lossy().into_owned()))?
+        }).collect())
+        .unwrap_or_default();
+    names.sort();
+    for n in &names {
+        list.append(Some(n), n);
+    }
+    list.set_active(Some(0));
+    add(&g, 0, tr("New profile name", "اسم البروفايل الجديد"), &name);
+    g.attach(&save_button, 1, 1, 1, 1);
+    add(&g, 2, tr("Saved profiles", "البروفايلات المحفوظة"), &list);
+    g.attach(&load, 1, 3, 1, 1);
+    g.attach(&status, 0, 4, 2, 1);
+
+    let (cc, n, l, st) = (c.clone(), name.clone(), list.clone(), status.clone());
+    save_button.connect_clicked(move |_| {
+        let title = n.text().trim().to_string();
+        if title.is_empty() || title.starts_with('.') || title.contains('/') {
+            return st.set_text(tr("Invalid name", "اسم غير صالح"));
+        }
+        let result = toml::to_string_pretty(&*cc.borrow()).map_err(std::io::Error::other).and_then(|text| {
+            std::fs::create_dir_all(profiles_dir())?;
+            std::fs::write(profiles_dir().join(format!("{title}.toml")), text)
+        });
+        match result {
+            Ok(()) => {
+                l.remove_all();
+                l.append(Some(&title), &title);
+                l.set_active_id(Some(&title));
+                st.set_text(tr("Saved", "اتحفظ"));
+            }
+            Err(e) => st.set_text(&e.to_string()),
+        }
+    });
+    let (cc, w) = (c.clone(), window.clone());
+    load.connect_clicked(move |_| {
+        let Some(id) = list.active_id() else { return };
+        let loaded = std::fs::read_to_string(profiles_dir().join(format!("{id}.toml")))
+            .map_err(|e| e.to_string())
+            .and_then(|t| toml::from_str::<Config>(&t).map_err(|e| e.to_string()));
+        match loaded {
+            Ok(mut new) => {
+                // A shared profile must never be able to change which commands run.
+                new.session = cc.borrow().session.clone();
+                *cc.borrow_mut() = new;
+                save(&cc);
+                // Reload from disk so limits are applied to the values.
+                if let Ok(checked) = Config::load() {
+                    *cc.borrow_mut() = checked;
+                }
+                reopen(&cc, &w);
+            }
+            Err(e) => status.set_text(&e),
+        }
+    });
+    g
 }
