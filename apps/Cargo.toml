@@ -1,5 +1,5 @@
 [workspace]
-members = ["vkit", "vterm", "vfiles", "vedit", "vmon", "vview", "vshot", "vlock"]
+members = ["vkit", "vterm", "vfiles", "vedit", "vmon", "vview", "vshot", "vlock", "vstore", "vinstall"]
 resolver = "2"
 
 [profile.release]

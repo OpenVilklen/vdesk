@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 if command -v apt-get >/dev/null; then
     apt-get update
     apt-get install -y libgtk-3-0t64 libvte-2.91-0 libpam0g wmctrl openbox papirus-icon-theme picom xsettingsd i3lock xss-lock \
-        x11-xserver-utils libnotify-bin pulseaudio-utils policykit-1-gnome network-manager dbus
+        x11-xserver-utils libnotify-bin pulseaudio-utils lxpolkit network-manager dbus
 fi
 bin=bin/vdesk
 [ -x "$bin" ] || { cargo build --release; bin=target/release/vdesk; }

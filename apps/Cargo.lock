@@ -704,6 +704,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "vinstall"
+version = "0.1.0"
+dependencies = [
+ "gtk",
+ "vkit",
+]
+
+[[package]]
 name = "vkit"
 version = "0.1.0"
 dependencies = [
@@ -728,6 +736,14 @@ dependencies = [
 
 [[package]]
 name = "vshot"
+version = "0.1.0"
+dependencies = [
+ "gtk",
+ "vkit",
+]
+
+[[package]]
+name = "vstore"
 version = "0.1.0"
 dependencies = [
  "gtk",
