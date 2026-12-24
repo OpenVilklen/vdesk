@@ -65,7 +65,9 @@ rm -f "$target/usr/local/bin/vinstall" "$target/usr/local/share/applications/vin
     "$target/usr/local/libexec/vinstall-backend"
 # The kernel lives on the live medium in some images, so copy it if missing.
 ls "$target"/boot/vmlinuz-* >/dev/null 2>&1 || cp "/lib/modules/$(uname -r)/vmlinuz" "$target/boot/vmlinuz-$(uname -r)"
-chroot "$target" update-initramfs -c -k "$(uname -r)"
+mode=-c
+[ -e "$target/boot/initrd.img-$(uname -r)" ] && mode=-u
+chroot "$target" update-initramfs $mode -k "$(uname -r)"
 
 echo "== Installing the boot loader"
 if [ -d /sys/firmware/efi ]; then
